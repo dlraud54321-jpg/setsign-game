@@ -151,7 +151,7 @@ ol.board .empty{display:block;padding:10px 0;opacity:.7;font-weight:400}
       <li><b>+1~3</b><span><strong>손 흔들기(+1) · 초시계(+2) · 별(+3)</strong> 쉐이커가 나오면 터치! 주황 별 쉐이커는 빨리 사라져요.</span></li>
       <li><b>−1·−3</b><span><strong>점선 유령(잠깐 비움 −1)</strong>은 자리 비운 사람, <strong>바벨 든 남색(세트 중 −3)</strong>은 운동 중이에요. 건드리면 점수가 깎여요.</span></li>
       <li><b>×2</b><span>연속 3번 맞히면 그때부터 점수 2배. 빈 자리나 깎이는 쉐이커를 누르면 콤보가 끊겨요.</span></li>
-      <li><b>30s</b><span>10초마다 더 빨라져요. 20점·30점·40점마다 다른 쿠폰이 나와요.</span></li>
+      <li><b>30s</b><span>10초마다 더 빨라지고 한 번에 여러 개가 같이 튀어나와요(최대 5개). 20점·30점·40점마다 다른 쿠폰이 나와요.</span></li>
     </ul>
     <button class="btn" id="go" type="button">시작하기</button>
     <a class="btn ghost" href="https://setsign.onrender.com/" target="_blank" rel="noopener">SETSIGN 홈페이지 보기</a>
@@ -192,11 +192,11 @@ ol.board .empty{display:block;padding:10px 0;opacity:.7;font-weight:400}
   const HOME = 'https://setsign.onrender.com/';
   const GAME_MS = 30000;
   const MACHINES = ['벤치프레스', '스쿼트 랙', '랫풀다운', '레그프레스', '케이블', '덤벨 존', '스미스 머신', '체스트 프레스', '레그 컬'];
-  // 10초마다 빨라져요: 나오는 간격, 머무는 시간, 함정 비율, 동시에 나오는 수
+  // 10초마다 빨라져요: 나오는 간격, 머무는 시간, 동시에 떠 있을 수 있는 수(max), 한 번에 같이 나오는 수(burst), 캐릭터 비율
   const LEVELS = [
-    { gap: 820, stay: 1100, max: 1, mix: { good: 60, last: 13, spot: 6, away: 9, trap: 12 } },
-    { gap: 620, stay: 860, max: 2, mix: { good: 50, last: 13, spot: 7, away: 12, trap: 18 } },
-    { gap: 470, stay: 680, max: 2, mix: { good: 44, last: 13, spot: 8, away: 14, trap: 21 } },
+    { gap: 900, stay: 1250, max: 3, burst: 2, mix: { good: 58, last: 13, spot: 6, away: 10, trap: 13 } },
+    { gap: 760, stay: 1050, max: 4, burst: 3, mix: { good: 50, last: 13, spot: 7, away: 12, trap: 18 } },
+    { gap: 640, stay: 880, max: 5, burst: 4, mix: { good: 44, last: 13, spot: 8, away: 14, trap: 21 } },
   ];
   const COUPONS = [
     { min: 40, tier: 'GOLD · 40점 이상', title: '기본 키트 20% 할인 + 한정 카드', short: '키트 20% 할인', desc: '‘오늘 하체’ 한정 카드 1장 같이 드려요.' },
@@ -345,24 +345,26 @@ ol.board .empty{display:block;padding:10px 0;opacity:.7;font-weight:400}
   function hide(h) {
     clearTimeout(h.timer); h.el.classList.remove('up'); h.kind = null;
   }
+  function popOne(L) {
+    const free = holes.filter(h => !h.kind && !h.el.classList.contains('hit'));
+    if (!free.length) return;
+    const h = free[Math.floor(Math.random() * free.length)];
+    let r = Math.random() * 100; h.kind = 'good';
+    for (const k of ORDER) { r -= L.mix[k]; if (r < 0) { h.kind = k; break; } }
+    h.hit = false;
+    h.who.innerHTML = shaker(h.kind);
+    h.who.dataset.kind = h.kind;
+    h.el.setAttribute('aria-label', `${MACHINES[h.el.dataset.i]}: ${KINDS[h.kind].name}`);
+    h.el.classList.add('up');
+    h.timer = setTimeout(() => { hide(h); h.el.setAttribute('aria-label', MACHINES[h.el.dataset.i]); }, L.stay * (h.kind === 'spot' ? 0.7 : 1) * (0.85 + Math.random() * 0.3));
+  }
   function spawn() {
     if (!playing) return;
     const L = LEVELS[level()];
-    const up = holes.filter(h => h.kind).length;
-    if (up < L.max) {
-      const free = holes.filter(h => !h.kind && !h.el.classList.contains('hit'));
-      if (free.length) {
-        const h = free[Math.floor(Math.random() * free.length)];
-        let r = Math.random() * 100; h.kind = 'good';
-        for (const k of ORDER) { r -= L.mix[k]; if (r < 0) { h.kind = k; break; } }
-        h.hit = false;
-        h.who.innerHTML = shaker(h.kind);
-        h.who.dataset.kind = h.kind;
-        h.el.setAttribute('aria-label', `${MACHINES[h.el.dataset.i]}: ${KINDS[h.kind].name}`);
-        h.el.classList.add('up');
-        h.timer = setTimeout(() => { hide(h); h.el.setAttribute('aria-label', MACHINES[h.el.dataset.i]); }, L.stay * (h.kind === 'spot' ? 0.7 : 1) * (0.85 + Math.random() * 0.3));
-      }
-    }
+    const room = L.max - holes.filter(h => h.kind).length;
+    // 한 번에 1개~burst개가 같이 튀어나와요 (조금씩 시차를 둬서 하나씩 보이게)
+    const n = Math.min(room, 1 + Math.floor(Math.random() * L.burst));
+    for (let i = 0; i < n; i++) setTimeout(() => { if (playing) popOne(L); }, i * 90);
     spawnT = setTimeout(spawn, L.gap * (0.75 + Math.random() * 0.5));
   }
   function whack(h) {
@@ -475,7 +477,7 @@ ol.board .empty{display:block;padding:10px 0;opacity:.7;font-weight:400}
   $('go').addEventListener('click', start);
   $('again').addEventListener('click', start);
   // 새 버전 확인: GitHub Pages는 페이지를 최대 10분 동안 저장해 두기 때문에, 저장된 옛 화면이면 새 화면으로 바꿔요
-  const VERSION = '2026-12-02.4';
+  const VERSION = '2026-12-02.5';
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const v = (t.match(/const VERSION = '([^']+)'/) || [])[1];
     if (v && v !== VERSION && !playing) location.replace(location.pathname + '?v=' + encodeURIComponent(v));
