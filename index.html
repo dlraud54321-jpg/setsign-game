@@ -6,6 +6,7 @@
 <title>세트사인 잡기</title>
 <meta name="description" content="SETSIGN 세트사인 두더지 잡기 게임. '같이 써요' 카드를 꽂은 쉐이커를 30초 동안 터치하세요. 대학 과제용, 실제 판매 아님.">
 <meta name="theme-color" content="#0E1240">
+<meta http-equiv="Cache-Control" content="no-cache">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
@@ -424,6 +425,12 @@ ol.board .empty{display:block;padding:10px 0;opacity:.7;font-weight:400}
 
   $('go').addEventListener('click', start);
   $('again').addEventListener('click', start);
+  // 새 버전 확인: GitHub Pages는 페이지를 최대 10분 동안 저장해 두기 때문에, 저장된 옛 화면이면 새 화면으로 바꿔요
+  const VERSION = '2026-12-02.3';
+  fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const v = (t.match(/const VERSION = '([^']+)'/) || [])[1];
+    if (v && v !== VERSION && !playing) location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+  }).catch(() => {});
   fetch(API + '/api/health').catch(() => {});                              // 잠든 서버를 미리 깨워 둬요
 })();
 </script>
